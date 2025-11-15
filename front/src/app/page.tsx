@@ -1,103 +1,228 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState, useEffect, useCallback, useRef } from "react";
+import Header from "../components/Header";
+import FileExplorer from "../components/FileExplorer";
+import CodeEditor from "../components/CodeEditor";
+import PreviewPanel from "../components/PreviewPanel";
+
+export default function WebIDE() {
+  const [selectedFile, setSelectedFile] = useState("index.html");
+  const [previewWidth, setPreviewWidth] = useState(700);
+  const [fileExplorerWidth, setFileExplorerWidth] = useState(288); // w-72 = 288px
+  const [isResizing, setIsResizing] = useState(false);
+  const [isResizingLeft, setIsResizingLeft] = useState(false);
+  const isResizingRef = useRef(false);
+  const isResizingLeftRef = useRef(false);
+  const executeRef = useRef<(() => void) | null>(null);
+
+  const handleExecute = () => {
+    if (executeRef.current) {
+      executeRef.current();
+    }
+  };
+
+  const handleExecuteReady = (executeFunction: () => void) => {
+    executeRef.current = executeFunction;
+  };
+
+  const [fileContents, setFileContents] = useState<{ [key: string]: string }>({
+    "index.html": `<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>웹 IDE 테스트</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Hello World!</h1>
+    <p>웹 IDE에서 생성된 페이지입니다.</p>
+  </div>
+  <!-- 스크립트 로드 -->
+  <script src="script.js"></script>
+</body>
+</html>`,
+    "styles.css": `body {
+  margin: 0;
+  padding: 20px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #fff;
+  color: #000;
+}
+
+.container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 40px;
+}
+
+h1 {
+  color: #000;
+  font-size: 2.5em;
+  margin-bottom: 20px;
+}`,
+    "script.js": `console.log('Hello from WebIDE!');
+
+document.addEventListener('DOMContentLoaded', function() {
+  console.log('페이지가 로드되었습니다.');
+
+  const h1 = document.querySelector('h1');
+  if (h1) {
+    h1.addEventListener('click', function() {
+      alert('Hello World!');
+    });
+  }
+});`,
+  });
+
+  // 우측 리사이징 핸들러들
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    setIsResizing(true);
+    isResizingRef.current = true;
+    e.preventDefault();
+  }, []);
+
+  const handleMouseMove = useCallback(
+    (e: MouseEvent) => {
+      if (!isResizingRef.current) return;
+
+      const containerWidth = window.innerWidth;
+      const newWidth = containerWidth - e.clientX;
+      const minWidth = 300;
+      const maxWidth = containerWidth - fileExplorerWidth - 400; // 최소 에디터 너비 400px 확보
+
+      setPreviewWidth(Math.max(minWidth, Math.min(maxWidth, newWidth)));
+    },
+    [fileExplorerWidth]
+  );
+
+  const handleMouseUp = useCallback(() => {
+    setIsResizing(false);
+    isResizingRef.current = false;
+  }, []);
+
+  // 좌측 리사이징 핸들러들
+  const handleMouseDownLeft = useCallback((e: React.MouseEvent) => {
+    setIsResizingLeft(true);
+    isResizingLeftRef.current = true;
+    e.preventDefault();
+  }, []);
+
+  const handleMouseMoveLeft = useCallback(
+    (e: MouseEvent) => {
+      if (!isResizingLeftRef.current) return;
+
+      const containerWidth = window.innerWidth;
+      const newWidth = e.clientX;
+      const minWidth = 200;
+      const maxWidth = containerWidth - previewWidth - 400; // 최소 에디터 너비 400px 확보
+
+      setFileExplorerWidth(Math.max(minWidth, Math.min(maxWidth, newWidth)));
+    },
+    [previewWidth]
+  );
+
+  const handleMouseUpLeft = useCallback(() => {
+    setIsResizingLeft(false);
+    isResizingLeftRef.current = false;
+  }, []);
+
+  useEffect(() => {
+    const onMouseMove = handleMouseMove;
+    const onMouseUp = handleMouseUp;
+    const onMouseMoveLeft = handleMouseMoveLeft;
+    const onMouseUpLeft = handleMouseUpLeft;
+
+    if (isResizing || isResizingLeft) {
+      if (isResizing) {
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+      }
+      if (isResizingLeft) {
+        document.addEventListener("mousemove", onMouseMoveLeft);
+        document.addEventListener("mouseup", onMouseUpLeft);
+      }
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+      document.body.style.pointerEvents = "none"; // iframe 이벤트 차단
+    } else {
+      document.body.style.pointerEvents = "";
+    }
+
+    return () => {
+      document.removeEventListener("mousemove", onMouseMove);
+      document.removeEventListener("mouseup", onMouseUp);
+      document.removeEventListener("mousemove", onMouseMoveLeft);
+      document.removeEventListener("mouseup", onMouseUpLeft);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      document.body.style.pointerEvents = "";
+    };
+  }, [
+    isResizing,
+    isResizingLeft,
+    handleMouseMove,
+    handleMouseUp,
+    handleMouseMoveLeft,
+    handleMouseUpLeft,
+  ]);
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <div className="h-screen flex flex-col bg-slate-950 relative">
+      <Header onExecute={handleExecute} />
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+      <div className="flex flex-1 overflow-hidden">
+        <div style={{ width: fileExplorerWidth }}>
+          <FileExplorer
+            selectedFile={selectedFile}
+            setSelectedFile={setSelectedFile}
+          />
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
+
+        {/* Left Resize Handle */}
+        <div
+          className={`w-1 bg-slate-700/50 hover:bg-blue-500/50 cursor-col-resize transition-colors z-10 ${
+            isResizingLeft ? "bg-blue-500" : ""
+          }`}
+          onMouseDown={handleMouseDownLeft}
         >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
+          <div className="h-full w-full flex items-center justify-center">
+            <div className="w-0.5 h-8 bg-slate-500/50 rounded-full"></div>
+          </div>
+        </div>
+
+        <CodeEditor
+          selectedFile={selectedFile}
+          fileContents={fileContents}
+          setFileContents={setFileContents}
+          onExecute={handleExecute}
+        />
+
+        {/* Right Resize Handle */}
+        <div
+          className={`w-1 bg-slate-700/50 hover:bg-blue-500/50 cursor-col-resize transition-colors z-10 ${
+            isResizing ? "bg-blue-500" : ""
+          }`}
+          onMouseDown={handleMouseDown}
         >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
+          <div className="h-full w-full flex items-center justify-center">
+            <div className="w-0.5 h-8 bg-slate-500/50 rounded-full"></div>
+          </div>
+        </div>
+
+        <div style={{ width: previewWidth }}>
+          <PreviewPanel
+            fileContents={fileContents}
+            onExecuteReady={handleExecuteReady}
           />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+        </div>
+      </div>
+
+      {/* Resize Overlay - iframe 이벤트 차단용 */}
+      {(isResizing || isResizingLeft) && (
+        <div className="absolute inset-0 z-50 cursor-col-resize" />
+      )}
     </div>
   );
 }
